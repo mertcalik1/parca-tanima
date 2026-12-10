@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Akıllı Parça Tanıma</title>
+<meta name="description" content="Vida, somun ve pulu tanıyan, 5 cm referans çizgisiyle boyut ölçen yapay zekâ uygulaması.">
+<style>
+:root{--bg:#f6f5f2;--card:#fff;--text:#1d1d1b;--muted:#5f5e5a;--line:#e3e1da;--accent:#0f6e56;--accent-soft:#e1f5ee;--warn:#854f0b;--warn-soft:#faeeda;--ref:#d85a30;--part:#185fa5;--radius:14px}
+@media (prefers-color-scheme:dark){:root{--bg:#161615;--card:#211f1d;--text:#f1efe8;--muted:#b4b2a9;--line:#3a3936;--accent:#5dcaa5;--accent-soft:#0d3a2f;--warn:#fac775;--warn-soft:#3d2a0a;--ref:#f0997b;--part:#85b7eb}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:26px;margin:0 0 4px;font-weight:650;letter-spacing:-.01em}
+h2{font-size:18px;margin:0 0 12px;font-weight:600}
+.sub{color:var(--muted);margin:0 0 20px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:18px;margin-bottom:16px}
+.tabs{display:flex;gap:6px;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:4px;margin-bottom:14px}
+.tabs button{flex:1;border:0;background:none;color:var(--muted);padding:9px;border-radius:7px;font:inherit;font-weight:550;cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--card);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.stage{position:relative;aspect-ratio:1;width:100%;max-width:440px;margin:0 auto;border-radius:12px;overflow:hidden;background:#000}
+.stage video,.stage img{width:100%;height:100%;object-fit:cover;display:block}
+.placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;color:#ddd;text-align:center;padding:20px;background:#2c2c2a}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;margin-top:12px}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--text);padding:10px 16px;border-radius:10px;font:inherit;font-weight:550;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+@media (prefers-color-scheme:dark){.btn.primary{color:#04342c}}
+.btn:disabled{opacity:.45;cursor:default}
+.result{margin-top:16px;text-align:center}
+.verdict{font-size:30px;font-weight:700;margin:0}
+.conf{color:var(--muted);margin:2px 0 14px}
+.bars{display:grid;grid-template-columns:auto 1fr 3.2em;gap:6px 10px;align-items:center;max-width:440px;margin:0 auto;font-size:14px}
+.bar{height:10px;background:var(--bg);border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+.pct{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.note{background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:10px 12px;font-size:14px;margin:12px 0 0}
+.tips{margin:0;padding-left:20px;color:var(--muted)}
+.tips li{margin:3px 0}
+#mwrap{position:relative;max-width:560px;margin:0 auto}
+#mcanvas{width:100%;display:block;border-radius:12px;touch-action:none;cursor:crosshair;background:#2c2c2a}
+.refsel{display:flex;gap:14px;flex-wrap:wrap;margin:0 0 12px;font-size:15px}
+.step{font-weight:600;margin:12px 0 4px;text-align:center}
+.mres{text-align:center;font-size:22px;font-weight:700;margin:8px 0 0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;vertical-align:middle;margin-right:4px}
+footer{color:var(--muted);font-size:13px;text-align:center;margin-top:24px}
+.hidden{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+</style>
+</head>
+<body>
+<main>
+  <h1>Akıllı Parça Tanıma</h1>
+  <p class="sub">Kameraya bir vida, somun veya pul gösterin; yapay zekâ parçanın türünü söylesin. İsterseniz 5 cm referans çizgisiyle boyutunu da ölçün.</p>
+
+  <section class="card" aria-labelledby="h-tani">
+    <h2 id="h-tani">1. Parçayı tanıt</h2>
+    <div class="tabs" role="tablist">
+      <button role="tab" id="tab-cam" aria-selected="true">Kamera</button>
+      <button role="tab" id="tab-up" aria-selected="false">Fotoğraf yükle</button>
+    </div>
+
+    <div class="stage" id="stage">
+      <video id="video" playsinline muted class="hidden"></video>
+      <img id="preview" alt="Yüklenen fotoğraf" class="hidden">
+      <div class="placeholder" id="ph">
+        <div id="ph-text">Model yükleniyor…</div>
+        <button class="btn primary hidden" id="startCam">Kamerayı aç</button>
+        <label class="btn primary hidden" id="pickLbl" for="file">Fotoğraf seç</label>
+      </div>
+    </div>
+    <input type="file" id="file" accept="image/*" class="sr">
+
+    <div class="row" id="camBtns">
+      <button class="btn hidden" id="flip">Kamerayı değiştir</button>
+      <button class="btn hidden" id="snap">Fotoğraf çek ve ölç</button>
+    </div>
+    <div class="row hidden" id="upBtns">
+      <label class="btn" for="file">Başka fotoğraf seç</label>
+    </div>
+
+    <div class="result" aria-live="polite">
+      <p class="verdict" id="verdict">—</p>
+      <p class="conf" id="conf">&nbsp;</p>
+      <div class="bars" id="bars"></div>
+    </div>
+    <p class="note hidden" id="camErr"></p>
+  </section>
+
+  <section class="card hidden" id="measure" aria-labelledby="h-olc">
+    <h2 id="h-olc">2. Boyutunu ölç</h2>
+    <div class="refsel" role="radiogroup" aria-label="Referans">
+      <label><input type="radio" name="ref" value="50" checked> 5 cm çizgi</label>
+      <label><input type="radio" name="ref" value="26.15"> 1 TL madeni para</label>
+    </div>
+    <div id="mwrap"><canvas id="mcanvas"></canvas></div>
+    <p class="step" id="mstep"></p>
+    <p class="mres" id="mres"></p>
+    <div class="row">
+      <button class="btn" id="undo">Son noktayı geri al</button>
+      <button class="btn" id="mreset">Baştan ölç</button>
+      <button class="btn hidden" id="back">Canlı kameraya dön</button>
+    </div>
+    <p class="note">Ölçüm yaklaşıktır. Fotoğraf tam tepeden çekilmeli ve parça referansla aynı düzlemde, yanında durmalıdır. Noktayı koymak için parmağınızı basılı tutup sürükleyin; büyüteçle tam ucu bulup bırakın.</p>
+  </section>
+
+  <section class="card" aria-labelledby="h-ipucu">
+    <h2 id="h-ipucu">En iyi sonuç için</h2>
+    <ul class="tips">
+      <li>Parçayı <b>beyaz bir kâğıdın</b> üzerine koyun.</li>
+      <li>Her seferinde <b>tek parça</b> gösterin; parça görüntünün büyük kısmını kaplasın.</li>
+      <li>Pulu yatırın; tam yandan bakınca ince bir çubuk gibi göründüğü için karışabilir.</li>
+      <li>Işık yeterli olsun, flaş kullanmayın.</li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="h-hak">
+    <h2 id="h-hak">Proje hakkında</h2>
+    <p style="margin:0 0 8px">Üretim ve montajda küçük bağlantı elemanlarını elle ayırmak zaman alır ve hataya açıktır. Bu uygulama; vida, somun ve pulu görüntüden tanıyan, kendi çektiğimiz fotoğraflarla eğitilmiş bir yapay zekâ modeli kullanır.</p>
+    <p style="margin:0;color:var(--muted);font-size:14px">Model: Google Teachable Machine (görüntü sınıflandırma) · Sınıflar: Vida, Somun, Pul, Boş zemin · Tüm işlem tarayıcınızda yapılır, fotoğraflar hiçbir yere gönderilmez.</p>
+  </section>
+
+  <footer>GEP1020 Herkes için Yapay Zekâ · Final Projesi</footer>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs@1.7.4/dist/tf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8.5/dist/teachablemachine-image.min.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const ORDER = ['Vida','Somun','Pul','Boş Zemin'];
+const SHOW = {'Vida':'Vida','Somun':'Somun','Pul':'Pul','Boş Zemin':'Boş zemin'};
+const MIN_CONF = 0.6, PUL_LIMIT = 20.5; // mm: altı küçük, üstü büyük pul
+let model, stream = null, facing = 'environment', live = false, mode = 'cam', lastTop = null;
+const crop = document.createElement('canvas'); crop.width = crop.height = 224;
+const cctx = crop.getContext('2d');
+const still = document.createElement('canvas');
+
+/* ---------- model ---------- */
+async function init() {
+  buildBars();
+  try {
+    model = await tmImage.load('./model/model.json', './model/metadata.json');
+    $('ph-text').textContent = 'Kamerayı açın ve parçayı beyaz kâğıdın üzerinde gösterin.';
+    $('startCam').classList.remove('hidden');
+    $('tab-up').disabled = false;
+  } catch (e) {
+    $('ph-text').textContent = 'Model yüklenemedi. İnternet bağlantınızı kontrol edip sayfayı yenileyin.';
+    console.error(e);
+  }
+}
+function buildBars() {
+  $('bars').innerHTML = ORDER.map(k => `<span>${SHOW[k]}</span><span class="bar"><i id="b-${k}"></i></span><span class="pct" id="p-${k}">–</span>`).join('');
+}
+function squareFrom(src, w, h, z = 1) {    // görüntünün ortasındaki kareyi (z: yakınlaştırma oranı) 224x224'e indirir
+  const s = Math.min(w, h) * z;
+  cctx.drawImage(src, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 224, 224);
+  return crop;
+}
+async function predictAt(src, w, h, z) {
+  const preds = await model.predict(squareFrom(src, w, h, z));
+  const p = {}; preds.forEach(x => p[x.className.trim()] = x.probability);
+  return p;
+}
+async function classify(src, w, h, zooms = [1]) {
+  // Fotoğraflarda parça küçük kalabilir: ortaya birkaç farklı yakınlıkta bakıp en emin sonucu seçer.
+  let p = null, best = -1;
+  for (const z of zooms) {
+    const q = await predictAt(src, w, h, z);
+    const m = Math.max(...Object.values(q));
+    if (m > best) { best = m; p = q; }
+  }
+  ORDER.forEach(k => {
+    const v = p[k] || 0;
+    $('b-' + k).style.width = (v * 100).toFixed(0) + '%';
+    $('p-' + k).textContent = '%' + Math.round(v * 100);
+  });
+  const top = ORDER.reduce((a, b) => (p[a] || 0) >= (p[b] || 0) ? a : b);
+  const c = p[top] || 0;
+  lastTop = c >= MIN_CONF ? top : null;
+  if (c < MIN_CONF) { $('verdict').textContent = 'Emin değilim'; $('conf').textContent = `En yakın tahmin: ${SHOW[top]} (%${Math.round(c * 100)}). Parçayı yaklaştırın veya beyaz kâğıda koyun.`; }
+  else if (top === 'Boş Zemin') { $('verdict').textContent = 'Parça yok'; $('conf').textContent = `Boş zemin · %${Math.round(c * 100)} güven`; }
+  else { $('verdict').textContent = SHOW[top]; $('conf').textContent = `%${Math.round(c * 100)} güven`; }
+  updateResult();
+}
+
+/* ---------- kamera ---------- */
+async function startCam() {
+  stopCam();
+  $('camErr').classList.add('hidden');
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: facing }, width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+  } catch (e) {
+    $('camErr').textContent = 'Kameraya erişilemedi. Tarayıcıdan kamera izni verin veya "Fotoğraf yükle" sekmesini kullanın.';
+    $('camErr').classList.remove('hidden');
+    return;
+  }
+  const v = $('video'); v.srcObject = stream; await v.play();
+  v.classList.remove('hidden'); $('ph').classList.add('hidden');
+  ['flip', 'snap'].forEach(id => $(id).classList.remove('hidden'));
+  live = true; loop();
+}
+function stopCam() { live = false; if (stream) stream.getTracks().forEach(t => t.stop()); stream = null; }
+async function loop() {
+  if (!live) return;
+  const v = $('video');
+  if (v.videoWidth) await classify(v, v.videoWidth, v.videoHeight);
+  setTimeout(loop, 200);
+}
+function snap() {
+  const v = $('video'); if (!v.videoWidth) return;
+  const s = Math.min(v.videoWidth, v.videoHeight);
+  still.width = still.height = s;
+  still.getContext('2d').drawImage(v, (v.videoWidth - s) / 2, (v.videoHeight - s) / 2, s, s, 0, 0, s, s);
+  live = false; v.pause();
+  $('back').classList.remove('hidden');
+  openMeasure();
+}
+function backToLive() { $('back').classList.add('hidden'); $('measure').classList.add('hidden'); $('video').play(); live = true; loop(); }
+
+/* ---------- fotoğraf yükleme ---------- */
+function setMode(m) {
+  mode = m;
+  $('tab-cam').setAttribute('aria-selected', m === 'cam'); $('tab-up').setAttribute('aria-selected', m === 'up');
+  $('camBtns').classList.toggle('hidden', m !== 'cam'); $('upBtns').classList.toggle('hidden', m !== 'up' || $('preview').classList.contains('hidden'));
+  $('measure').classList.add('hidden'); $('back').classList.add('hidden');
+  if (m === 'up') {
+    stopCam(); $('video').classList.add('hidden');
+    const has = !$('preview').classList.contains('hidden');
+    $('ph').classList.toggle('hidden', has);
+    $('ph-text').textContent = 'Beyaz kâğıt üzerindeki parçanın fotoğrafını seçin.';
+    $('startCam').classList.add('hidden'); $('pickLbl').classList.remove('hidden');
+    if (has) openMeasure();
+  } else {
+    $('preview').classList.add('hidden'); $('pickLbl').classList.add('hidden'); $('upBtns').classList.add('hidden');
+    $('ph').classList.remove('hidden'); $('startCam').classList.remove('hidden');
+    $('ph-text').textContent = 'Kamerayı açın ve parçayı beyaz kâğıdın üzerinde gösterin.';
+    ['flip', 'snap'].forEach(id => $(id).classList.add('hidden'));
+  }
+}
+$('file').addEventListener('change', e => {
+  const f = e.target.files[0]; if (!f) return;
+  const img = new Image();
+  img.onload = async () => {
+    const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+    still.width = Math.round(img.naturalWidth * k); still.height = Math.round(img.naturalHeight * k);
+    still.getContext('2d').drawImage(img, 0, 0, still.width, still.height);
+    $('preview').src = img.src; $('preview').classList.remove('hidden');
+    $('ph').classList.add('hidden'); $('upBtns').classList.remove('hidden');
+    await classify(still, still.width, still.height, [1, 0.6, 0.4]);
+    openMeasure();
+  };
+  img.src = URL.createObjectURL(f);
+  e.target.value = '';
+});
+
+/* ---------- ölçüm ---------- */
+const mc = $('mcanvas'), mx = mc.getContext('2d');
+let pts = [], drag = null;
+function refMM() { return parseFloat(document.querySelector('input[name=ref]:checked').value); }
+function openMeasure() {
+  mc.width = still.width; mc.height = still.height;
+  pts = []; drag = null; $('measure').classList.remove('hidden'); draw(); updateResult();
+}
+function toImg(e) { const r = mc.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width * mc.width, y: (e.clientY - r.top) / r.height * mc.height }; }
+mc.addEventListener('pointerdown', e => { if (pts.length >= 4) return; mc.setPointerCapture(e.pointerId); drag = toImg(e); draw(); });
+mc.addEventListener('pointermove', e => { if (!drag) return; drag = toImg(e); draw(); });
+mc.addEventListener('pointerup', e => { if (!drag) return; pts.push(toImg(e)); drag = null; draw(); updateResult(); });
+mc.addEventListener('pointercancel', () => { drag = null; draw(); });
+$('undo').onclick = () => { pts.pop(); draw(); updateResult(); };
+$('mreset').onclick = () => { pts = []; draw(); updateResult(); };
+document.querySelectorAll('input[name=ref]').forEach(r => r.addEventListener('change', () => { draw(); updateResult(); }));
+function css(v) { return getComputedStyle(document.documentElement).getPropertyValue(v).trim(); }
+function draw() {
+  mx.drawImage(still, 0, 0);
+  const u = mc.width / Math.max(1, mc.getBoundingClientRect().width);   // ekran pikseli -> görüntü pikseli
+  const all = drag ? pts.concat([drag]) : pts;
+  [[0, 1, css('--ref')], [2, 3, css('--part')]].forEach(([a, b, col]) => {
+    if (all[a]) { mx.fillStyle = col; mx.beginPath(); mx.arc(all[a].x, all[a].y, 5 * u, 0, 7); mx.fill(); }
+    if (all[a] && all[b]) {
+      mx.strokeStyle = col; mx.lineWidth = 3 * u; mx.beginPath(); mx.moveTo(all[a].x, all[a].y); mx.lineTo(all[b].x, all[b].y); mx.stroke();
+      mx.fillStyle = col; mx.beginPath(); mx.arc(all[b].x, all[b].y, 5 * u, 0, 7); mx.fill();
+    }
+  });
+  if (drag) {                                    // büyüteç
+    const R = 70 * u, Z = 3, cx = drag.x < mc.width / 2 ? mc.width - R - 12 * u : R + 12 * u, cy = R + 12 * u;
+    mx.save(); mx.beginPath(); mx.arc(cx, cy, R, 0, 7); mx.clip();
+    mx.drawImage(still, drag.x - R / Z, drag.y - R / Z, 2 * R / Z, 2 * R / Z, cx - R, cy - R, 2 * R, 2 * R);
+    mx.strokeStyle = '#fff'; mx.lineWidth = 1.5 * u;
+    mx.beginPath(); mx.moveTo(cx - R, cy); mx.lineTo(cx + R, cy); mx.moveTo(cx, cy - R); mx.lineTo(cx, cy + R); mx.stroke();
+    mx.restore(); mx.strokeStyle = '#fff'; mx.lineWidth = 3 * u; mx.beginPath(); mx.arc(cx, cy, R, 0, 7); mx.stroke();
+  }
+}
+function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+function updateResult() {
+  if ($('measure').classList.contains('hidden')) return;
+  const ref = refMM() === 50 ? '5 cm çizginin' : '1 TL\'nin';
+  const steps = [
+    `<span class="dot" style="background:var(--ref)"></span>${ref} bir ucuna dokunun`,
+    `<span class="dot" style="background:var(--ref)"></span>${ref} diğer ucuna dokunun`,
+    `<span class="dot" style="background:var(--part)"></span>Parçanın bir ucuna dokunun`,
+    `<span class="dot" style="background:var(--part)"></span>Parçanın diğer ucuna dokunun`];
+  $('mstep').innerHTML = pts.length < 4 ? `Adım ${pts.length + 1}/4: ${steps[pts.length]}` : 'Ölçüm tamam';
+  if (pts.length < 4) { $('mres').textContent = ''; return; }
+  const d = dist(pts[0], pts[1]);
+  if (d < 5) { $('mres').textContent = 'Referans çok kısa, baştan ölçün.'; return; }
+  const mm = dist(pts[2], pts[3]) / d * refMM();
+  let txt = `≈ ${mm.toFixed(1)} mm`;
+  if (lastTop === 'Pul') txt = `${mm < PUL_LIMIT ? 'Küçük' : 'Büyük'} pul · ≈ ${mm.toFixed(1)} mm çap`;
+  else if (lastTop === 'Vida') txt = `Vida · ≈ ${mm.toFixed(1)} mm`;
+  else if (lastTop === 'Somun') txt = `Somun · ≈ ${mm.toFixed(1)} mm`;
+  $('mres').textContent = txt;
+}
+window.addEventListener('resize', draw);
+
+$('tab-cam').onclick = () => setMode('cam');
+$('tab-up').onclick = () => setMode('up');
+$('startCam').onclick = startCam;
+$('flip').onclick = () => { facing = facing === 'environment' ? 'user' : 'environment'; startCam(); };
+$('snap').onclick = snap;
+$('back').onclick = backToLive;
+init();
+</script>
+</body>
+</html>
